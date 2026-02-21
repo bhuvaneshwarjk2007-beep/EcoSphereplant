@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>EcoSphere VR Showroom</title>
+  <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { overflow: hidden; background: #000; font-family: 'Courier New', monospace; }
+
+    /* HUD Overlay */
+    #hud {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      pointer-events: none;
+      z-index: 999;
+    }
+
+    /* Top Status Bar */
+    #status-bar {
+      position: absolute;
+      top: 18px; left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0,0,0,0.72);
+      border: 1px solid #00ff88;
+      border-radius: 40px;
+      padding: 8px 28px;
+      display: flex; gap: 32px; align-items: center;
+      box-shadow: 0 0 24px #00ff8840, inset 0 0 12px #00ff8810;
+    }
+    .status-chip {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 13px; color: #ccc; letter-spacing: 0.08em;
+    }
+    .status-chip .dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+    .status-chip .label { color: #888; font-size: 11px; text-transform: uppercase; }
+    .status-chip .value { color: #fff; font-weight: bold; font-size: 14px; }
+
+    /* Air Quality Panel */
+    #air-panel {
+      position: absolute;
+      top: 80px; right: 24px;
+      width: 220px;
+      background: rgba(0,5,15,0.88);
+      border: 1px solid #0088ff;
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 0 30px #0088ff30;
+    }
+    #air-panel h3 {
+      color: #0088ff;
+      font-size: 11px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+      border-bottom: 1px solid #0088ff33;
+      padding-bottom: 8px;
+    }
+    .air-metric {
+      display: flex; justify-content: space-between; align-items: center;
+      margin: 8px 0;
+    }
+    .air-metric-name { color: #666; font-size: 11px; }
+    .air-metric-bar {
+      width: 80px; height: 5px;
+      background: #111; border-radius: 3px; overflow: hidden;
+    }
+    .air-metric-fill {
+      height: 100%; border-radius: 3px;
+      transition: width 1.5s ease;
+    }
+    .air-metric-val { color: #fff; font-size: 12px; font-weight: bold; min-width: 36px; text-align: right; }
+    #aqi-badge {
+      margin-top: 14px; padding: 10px;
+      border-radius: 8px; text-align: center;
+      font-size: 13px; font-weight: bold;
+      letter-spacing: 0.05em;
+      transition: all 1s ease;
+    }
+
+    /* Plant Health Panel */
+    #plant-panel {
+      position: absolute;
+      top: 80px; left: 24px;
+      width: 200px;
+      background: rgba(0,10,5,0.88);
+      border: 1px solid #00ff88;
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 0 30px #00ff8830;
+    }
+    #plant-panel h3 {
+      color: #00ff88;
+      font-size: 11px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+      border-bottom: 1px solid #00ff8833;
+      padding-bottom: 8px;
+    }
+    .plant-metric { margin: 10px 0; }
+    .plant-metric-row { display: flex; justify-content: space-between; margin-bottom: 4px; }
+    .plant-metric-name { color: #666; font-size: 11px; }
+    .plant-metric-val { color: #fff; font-size: 12px; font-weight: bold; }
+    .plant-bar {
+      width: 100%; height: 6px;
+      background: #111; border-radius: 3px; overflow: hidden;
+    }
+    .plant-bar-fill {
+      height: 100%; border-radius: 3px;
+      transition: width 2s ease;
+    }
+    #water-btn {
+      pointer-events: all;
+      margin-top: 14px;
+      width: 100%;
+      padding: 8px;
+      background: linear-gradient(135deg, #005533, #00aa66);
+      border: 1px solid #00ff88;
+      border-radius: 8px;
+      color: #00ff88;
+      font-size: 11px;
+      font-weight: bold;
+      letter-spacing: 0.1em;
+      cursor: pointer;
+      text-transform: uppercase;
+      transition: all 0.3s;
+    }
+    #water-btn:hover { background: linear-gradient(135deg, #00aa66, #00ff88); color: #000; }
+    #water-btn:disabled { opacity: 0.4; cursor: default; }
+
+    /* Alert Message */
+    #alert-msg {
+      position: absolute;
+      bottom: 80px; left: 50%;
+      transform: translateX(-50%);
+      min-width: 360px;
+      background: rgba(0,0,0,0.9);
+      border-radius: 12px;
+      padding: 14px 24px;
+      text-align: center;
+      font-size: 14px;
+      letter-spacing: 0.05em;
+      opacity: 0;
+      transition: opacity 0.5s ease;
+      border: 1px solid #333;
+      box-shadow: 0 0 30px #00000080;
+    }
+    #alert-msg.show { opacity: 1; }
+
+    /* Watering animation overlay */
+    #water-anim {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      pointer-events: none;
+      background: radial-gradient(ellipse at 50% 50%, #0088ff18 0%, transparent 70%);
+      opacity: 0;
+      transition: opacity 0.5s;
+    }
+    #water-anim.active { opacity: 1; animation: waterPulse 2s ease-in-out; }
+
+    /* Bottom mini ticker */
+    #ticker {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 34px;
+      background: rgba(0,0,0,0.85);
+      border-top: 1px solid #222;
+      overflow: hidden;
+      display: flex; align-items: center;
+    }
+    #ticker-inner {
+      white-space: nowrap;
+      animation: ticker 40s linear infinite;
+      font-size: 12px;
+      color: #555;
+      letter-spacing: 0.1em;
+    }
+    #ticker-inner span { color: #00ff88; margin: 0 4px; }
+
+    /* Crosshair */
+    #crosshair {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 20px; height: 20px;
+    }
+    #crosshair::before, #crosshair::after {
+      content: '';
+      position: absolute;
+      background: rgba(255,255,255,0.5);
+      border-radius: 2px;
+    }
+    #crosshair::before { width: 2px; height: 20px; left: 9px; top: 0; }
+    #crosshair::after  { width: 20px; height: 2px; left: 0; top: 9px; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; box-shadow: 0 0 6px currentColor; }
+      50% { opacity: 0.4; box-shadow: none; }
+    }
+    @keyframes waterPulse {
+      0% { opacity: 0; transform: scale(0.9); }
+      40% { opacity: 1; }
+      100% { opacity: 0; transform: scale(1.05); }
+    }
+    @keyframes ticker {
+      0% { transform: translateX(100vw); }
+      100% { transform: translateX(-100%); }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ===== VR SCENE ===== -->
+<a-scene fog="type: exponential; color: #0a0f0a; density: 0.015">
+
+  <!-- Camera with WASD + look controls -->
+  <a-entity id="rig" position="0 0 4">
+    <a-entity camera look-controls wasd-controls="acceleration:30" position="0 1.6 0"></a-entity>
+  </a-entity>
+
+  <!-- Lighting -->
+  <a-light type="ambient" color="#223322" intensity="0.6"></a-light>
+  <a-light type="directional" position="2 5 2" intensity="0.9" color="#e8f0e8" cast-shadow="true"></a-light>
+  <!-- Platform spot light -->
+  <a-light type="spot" position="0 4 -2" target="#platform"
+           intensity="2" color="#00ff88" angle="30" penumbra="0.4" id="spotLight">
+  </a-light>
+  <!-- Air quality accent light -->
+  <a-light type="point" id="aqLight" position="-4 2 -2" intensity="0.8" color="#0088ff" distance="8"></a-light>
+
+  <!-- ===== FLOOR ===== -->
+  <a-plane rotation="-90 0 0" width="16" height="16"
+           material="color:#0d120d; roughness:0.9; metalness:0.1">
+  </a-plane>
+
+  <!-- Floor grid glow lines (decorative) -->
+  <a-entity position="0 0.01 0">
+    <a-plane rotation="-90 0 0" width="16" height="0.02" position="0 0 -4" material="color:#00ff88; opacity:0.15; transparent:true"></a-plane>
+    <a-plane rotation="-90 0 0" width="16" height="0.02" position="0 0 -2" material="color:#00ff88; opacity:0.1; transparent:true"></a-plane>
+    <a-plane rotation="-90 0 0" width="16" height="0.02" position="0 0 0"  material="color:#00ff88; opacity:0.1; transparent:true"></a-plane>
+    <a-plane rotation="-90 0 0" width="16" height="0.02" position="0 0 2"  material="color:#00ff88; opacity:0.08; transparent:true"></a-plane>
+    <a-plane rotation="-90 0 0" width="0.02" height="16" position="-4 0 0" material="color:#00ff88; opacity:0.1; transparent:true"></a-plane>
+    <a-plane rotation="-90 0 0" width="0.02" height="16" position="0 0 0"  material="color:#00ff88; opacity:0.1; transparent:true"></a-plane>
+    <a-plane rotation="-90 0 0" width="0.02" height="16" position="4 0 0"  material="color:#00ff88; opacity:0.1; transparent:true"></a-plane>
+  </a-entity>
+
+  <!-- ===== WALLS ===== -->
+  <a-plane position="0 2.5 -7" width="16" height="5"
+           material="color:#080e08; roughness:1"></a-plane>
+  <a-plane position="-7 2.5 0" rotation="0 90 0" width="16" height="5"
+           material="color:#070d07; roughness:1"></a-plane>
+  <a-plane position="7 2.5 0" rotation="0 -90 0" width="16" height="5"
+           material="color:#070d07; roughness:1"></a-plane>
+  <a-plane position="0 5 0" rotation="90 0 0" width="16" height="16"
+           material="color:#050a05; roughness:1"></a-plane>
+
+  <!-- ===== PLATFORM ===== -->
+  <a-cylinder id="platform" position="0 0.25 -3"
+              radius="1.2" height="0.5"
+              material="color:#111; roughness:0.3; metalness:0.7; emissive:#00ff88; emissiveIntensity:0.05">
+  </a-cylinder>
+  <!-- Platform ring glow -->
+  <a-torus id="platformRing" position="0 0.51 -3" radius="1.2" radius-tubular="0.03"
+           material="color:#00ff88; emissive:#00ff88; emissiveIntensity:0.6; opacity:0.8; transparent:true"
+           animation="property:rotation; to:0 360 0; loop:true; dur:8000; easing:linear">
+  </a-torus>
+
+  <!-- ===== PLANT / ECO MODEL (represented as stylized plant) ===== -->
+  <a-entity id="plantGroup" position="0 0.5 -3">
+    <!-- Pot -->
+    <a-cylinder position="0 0.15 0" radius="0.25" height="0.35"
+                material="color:#3d2b1f; roughness:0.9" id="pot"></a-cylinder>
+    <!-- Soil -->
+    <a-cylinder id="soil" position="0 0.33 0" radius="0.23" height="0.04"
+                material="color:#2a1a0a; roughness:1" ></a-cylinder>
+    <!-- Stem -->
+    <a-cylinder id="stem" position="0 0.7 0" radius="0.025" height="0.7"
+                material="color:#2d5a1b; roughness:0.8" id="stem"></a-cylinder>
+    <!-- Leaves -->
+    <a-sphere id="leaf1" position="0.25 1.0 0" radius="0.22" scale="1 0.3 1"
+              material="color:#2d7a1b; roughness:0.8; emissive:#1a4a0d; emissiveIntensity:0.2">
+    </a-sphere>
+    <a-sphere id="leaf2" position="-0.22 0.9 0" radius="0.2" scale="1 0.3 1"
+              material="color:#3a8a20; roughness:0.8; emissive:#1a4a0d; emissiveIntensity:0.2">
+    </a-sphere>
+    <a-sphere id="leaf3" position="0 1.0 0.2" radius="0.18" scale="1 0.3 1"
+              material="color:#337a18; roughness:0.8; emissive:#1a4a0d; emissiveIntensity:0.2">
+    </a-sphere>
+    <a-sphere id="leafTop" position="0 1.2 0" radius="0.25" scale="1 0.5 1"
+              material="color:#44aa22; roughness:0.8; emissive:#224411; emissiveIntensity:0.3">
+    </a-sphere>
+    <!-- Water droplets (shown during watering) -->
+    <a-entity id="waterDrops" visible="false">
+      <a-sphere position="0.1 0.35 0.1" radius="0.03" material="color:#44aaff; transparent:true; opacity:0.8"
+                animation__pos="property:position; to:0.1 -0.1 0.1; loop:true; dur:800; easing:linear"
+                animation__fade="property:material.opacity; to:0; loop:true; dur:800">
+      </a-sphere>
+      <a-sphere position="-0.1 0.35 0.05" radius="0.025" material="color:#44aaff; transparent:true; opacity:0.8"
+                animation__pos="property:position; to:-0.1 -0.1 0.05; loop:true; dur:1000; easing:linear"
+                animation__fade="property:material.opacity; to:0; loop:true; dur:1000">
+      </a-sphere>
+      <a-sphere position="0.05 0.35 -0.1" radius="0.02" material="color:#66ccff; transparent:true; opacity:0.8"
+                animation__pos="property:position; to:0.05 -0.1 -0.1; loop:true; dur:600; easing:linear"
+                animation__fade="property:material.opacity; to:0; loop:true; dur:600">
+      </a-sphere>
+    </a-entity>
+    <!-- Auto-water nozzle indicator (glows blue when active) -->
+    <a-sphere id="waterNozzle" position="0.4 1.3 0" radius="0.06"
+              material="color:#0055aa; emissive:#0055aa; emissiveIntensity:0.3; opacity:0.7; transparent:true">
+    </a-sphere>
+  </a-entity>
+
+  <!-- Plant rotation -->
+  <a-entity position="0 0 0"
+            animation="property:rotation; to:0 360 0; loop:true; dur:20000; easing:linear"
+            id="rotWrapper">
+  </a-entity>
+
+  <!-- ===== AIR QUALITY PARTICLE SYSTEM ===== -->
+  <a-entity id="airParticles" position="0 2 -3">
+    <!-- Floating particles that change color based on AQI -->
+    <a-sphere class="airp" position="1.5 0.3 0"  radius="0.04" material="color:#00ff88; transparent:true; opacity:0.6; emissive:#00ff88; emissiveIntensity:0.5"
+              animation="property:position; to:1.5 1.2 0; loop:true; dur:3000; easing:easeInOutSine; dir:alternate"></a-sphere>
+    <a-sphere class="airp" position="-1.2 0.5 0.5" radius="0.03" material="color:#00ff88; transparent:true; opacity:0.5; emissive:#00ff88; emissiveIntensity:0.5"
+              animation="property:position; to:-1.2 -0.5 0.5; loop:true; dur:4000; easing:easeInOutSine; dir:alternate"></a-sphere>
+    <a-sphere class="airp" position="0.8 -0.4 -0.5" radius="0.05" material="color:#00ff88; transparent:true; opacity:0.4; emissive:#00ff88; emissiveIntensity:0.5"
+              animation="property:position; to:0.8 0.8 -0.5; loop:true; dur:2500; easing:easeInOutSine; dir:alternate"></a-sphere>
+    <a-sphere class="airp" position="-0.5 0.8 -1"   radius="0.03" material="color:#00ff88; transparent:true; opacity:0.5; emissive:#00ff88; emissiveIntensity:0.5"
+              animation="property:position; to:-0.5 -0.2 -1; loop:true; dur:5000; easing:easeInOutSine; dir:alternate"></a-sphere>
+    <a-sphere class="airp" position="2 -0.3 -0.2"   radius="0.04" material="color:#00ff88; transparent:true; opacity:0.3; emissive:#00ff88; emissiveIntensity:0.5"
+              animation="property:position; to:2 0.7 -0.2; loop:true; dur:3500; easing:easeInOutSine; dir:alternate"></a-sphere>
+  </a-entity>
+
+  <!-- ===== MAIN DISPLAY BOARD ===== -->
+  <a-plane id="mainBoard" position="0 3.2 -6.8" width="7" height="1.8"
+           material="color:#050f05; roughness:1; opacity:0.95">
+  </a-plane>
+  <a-entity id="mainTitle" position="0 3.8 -6.75"
+            text="value: ECOSPHERE — SMART LIVING SYSTEM; align:center; color:#00ff88; width:7; wrapCount:40; font:mozillavr">
+  </a-entity>
+  <a-entity id="mainMsg" position="0 3.2 -6.75"
+            text="value: Initializing sensors...; align:center; color:#ffffff; width:6.5; wrapCount:60; font:mozillavr">
+  </a-entity>
+  <a-entity id="mainStatus" position="0 2.7 -6.75"
+            text="value: AIR: — | MOISTURE: — | TEMP: —; align:center; color:#44aaff; width:6; wrapCount:60; font:mozillavr">
+  </a-entity>
+  <!-- Board border glow lines -->
+  <a-box position="0 3.2 -6.77" width="7.1" height="1.9" depth="0.01"
+         material="color:#00ff88; transparent:true; opacity:0; wireframe:true">
+  </a-box>
+
+  <!-- ===== SIDE INFO PANELS ===== -->
+  <!-- Left panel: moisture history -->
+  <a-plane position="-6.8 2 -2" rotation="0 90 0" width="4" height="3"
+           material="color:#050f05; opacity:0.9">
+  </a-plane>
+  <a-entity position="-6.75 3.2 -2" rotation="0 90 0"
+            text="value: PLANT HEALTH MONITOR; align:center; color:#00ff88; width:4; wrapCount:25; font:mozillavr">
+  </a-entity>
+  <a-entity id="sideLeftText" position="-6.75 2 -2" rotation="0 90 0"
+            text="value: Loading...; align:center; color:#aaaaaa; width:3.5; wrapCount:30; font:mozillavr">
+  </a-entity>
+
+  <!-- Right panel: air quality -->
+  <a-plane position="6.8 2 -2" rotation="0 -90 0" width="4" height="3"
+           material="color:#050f05; opacity:0.9">
+  </a-plane>
+  <a-entity position="6.75 3.2 -2" rotation="0 -90 0"
+            text="value: AIR QUALITY MONITOR; align:center; color:#0088ff; width:4; wrapCount:25; font:mozillavr">
+  </a-entity>
+  <a-entity id="sideRightText" position="6.75 2 -2" rotation="0 -90 0"
+            text="value: Loading...; align:center; color:#aaaaaa; width:3.5; wrapCount:30; font:mozillavr">
+  </a-entity>
+
+  <!-- ===== WATERING SYSTEM PIPE (visual) ===== -->
+  <a-cylinder id="waterPipe" position="0 2.5 -3" radius="0.04" height="2"
+              material="color:#003366; metalness:0.8; roughness:0.2; emissive:#0044aa; emissiveIntensity:0.1"
+              visible="false">
+  </a-cylinder>
+
+  <!-- ===== DECORATIVE ELEMENTS ===== -->
+  <!-- Corner pillars -->
+  <a-cylinder position="-6.5 2.5 -6.5" radius="0.15" height="5" material="color:#0d1a0d; roughness:0.9"></a-cylinder>
+  <a-cylinder position="6.5 2.5 -6.5"  radius="0.15" height="5" material="color:#0d1a0d; roughness:0.9"></a-cylinder>
+  <a-cylinder position="-6.5 2.5 4.5"  radius="0.15" height="5" material="color:#0d1a0d; roughness:0.9"></a-cylinder>
+  <a-cylinder position="6.5 2.5 4.5"   radius="0.15" height="5" material="color:#0d1a0d; roughness:0.9"></a-cylinder>
+
+  <!-- Secondary plants (decorative) -->
+  <a-entity position="-4 0 -5">
+    <a-cylinder radius="0.15" height="0.25" position="0 0.12 0" material="color:#3d2b1f; roughness:1"></a-cylinder>
+    <a-sphere position="0 0.5 0" radius="0.3" material="color:#225511; emissive:#112208; emissiveIntensity:0.2"></a-sphere>
+  </a-entity>
+  <a-entity position="4 0 -5">
+    <a-cylinder radius="0.15" height="0.25" position="0 0.12 0" material="color:#3d2b1f; roughness:1"></a-cylinder>
+    <a-sphere position="0 0.5 0" radius="0.3" material="color:#1a4408; emissive:#0d2204; emissiveIntensity:0.2"></a-sphere>
+  </a-entity>
+
+  <!-- Ambient ceiling lights -->
+  <a-sphere position="-3 4.8 -3" radius="0.12" material="color:#225511; emissive:#44aa22; emissiveIntensity:1; opacity:0.8; transparent:true"></a-sphere>
+  <a-sphere position="3 4.8 -3"  radius="0.12" material="color:#113355; emissive:#2266cc; emissiveIntensity:1; opacity:0.8; transparent:true"></a-sphere>
+  <a-light type="point" position="-3 4.8 -3" intensity="0.4" color="#44aa22" distance="6"></a-light>
+  <a-light type="point" position="3 4.8 -3"  intensity="0.4" color="#2266cc" distance="6"></a-light>
+
+  <!-- Sky -->
+  <a-sky color="#020702"></a-sky>
+</a-scene>
+
+<!-- ===== HUD OVERLAY ===== -->
+<div id="hud">
+  <div id="crosshair"></div>
+
+  <!-- Top Status Bar -->
+  <div id="status-bar">
+    <div class="status-chip">
+      <div class="dot" style="background:#00ff88; color:#00ff88;"></div>
+      <div>
+        <div class="label">AQI</div>
+        <div class="value" id="hud-aqi">--</div>
+      </div>
+    </div>
+    <div class="status-chip">
+      <div class="dot" id="moist-dot" style="background:#44aaff; color:#44aaff;"></div>
+      <div>
+        <div class="label">Moisture</div>
+        <div class="value" id="hud-moist">--%</div>
+      </div>
+    </div>
+    <div class="status-chip">
+      <div class="dot" style="background:#ffaa00; color:#ffaa00;"></div>
+      <div>
+        <div class="label">Temp</div>
+        <div class="value" id="hud-temp">--°C</div>
+      </div>
+    </div>
+    <div class="status-chip">
+      <div class="dot" id="watering-dot" style="background:#666; color:#666;"></div>
+      <div>
+        <div class="label">Watering</div>
+        <div class="value" id="hud-water">STANDBY</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Air Quality Panel -->
+  <div id="air-panel">
+    <h3>🌬 Air Quality Metrics</h3>
+    <div class="air-metric">
+      <span class="air-metric-name">CO₂</span>
+      <div class="air-metric-bar"><div class="air-metric-fill" id="bar-co2" style="background:#ffaa00; width:40%"></div></div>
+      <span class="air-metric-val" id="val-co2">400</span>
+    </div>
+    <div class="air-metric">
+      <span class="air-metric-name">PM2.5</span>
+      <div class="air-metric-bar"><div class="air-metric-fill" id="bar-pm25" style="background:#ff6600; width:20%"></div></div>
+      <span class="air-metric-val" id="val-pm25">12</span>
+    </div>
+    <div class="air-metric">
+      <span class="air-metric-name">VOC</span>
+      <div class="air-metric-bar"><div class="air-metric-fill" id="bar-voc" style="background:#ff4444; width:15%"></div></div>
+      <span class="air-metric-val" id="val-voc">0.15</span>
+    </div>
+    <div class="air-metric">
+      <span class="air-metric-name">O₂</span>
+      <div class="air-metric-bar"><div class="air-metric-fill" id="bar-o2" style="background:#00ff88; width:80%"></div></div>
+      <span class="air-metric-val" id="val-o2">20.9</span>
+    </div>
+    <div class="air-metric">
+      <span class="air-metric-name">Humidity</span>
+      <div class="air-metric-bar"><div class="air-metric-fill" id="bar-hum" style="background:#44aaff; width:55%"></div></div>
+      <span class="air-metric-val" id="val-hum">55%</span>
+    </div>
+    <div id="aqi-badge">AQI: Calculating...</div>
+  </div>
+
+  <!-- Plant Health Panel -->
+  <div id="plant-panel">
+    <h3>🌿 Plant Health</h3>
+    <div class="plant-metric">
+      <div class="plant-metric-row">
+        <span class="plant-metric-name">Soil Moisture</span>
+        <span class="plant-metric-val" id="pm-moist">--</span>
+      </div>
+      <div class="plant-bar"><div class="plant-bar-fill" id="pb-moist" style="background:#44aaff; width:60%"></div></div>
+    </div>
+    <div class="plant-metric">
+      <div class="plant-metric-row">
+        <span class="plant-metric-name">Leaf Health</span>
+        <span class="plant-metric-val" id="pm-leaf">--</span>
+      </div>
+      <div class="plant-bar"><div class="plant-bar-fill" id="pb-leaf" style="background:#00ff88; width:80%"></div></div>
+    </div>
+    <div class="plant-metric">
+      <div class="plant-metric-row">
+        <span class="plant-metric-name">Growth Rate</span>
+        <span class="plant-metric-val" id="pm-grow">--</span>
+      </div>
+      <div class="plant-bar"><div class="plant-bar-fill" id="pb-grow" style="background:#ffaa00; width:60%"></div></div>
+    </div>
+    <div class="plant-metric">
+      <div class="plant-metric-row">
+        <span class="plant-metric-name">Light Intake</span>
+        <span class="plant-metric-val" id="pm-light">--</span>
+      </div>
+      <div class="plant-bar"><div class="plant-bar-fill" id="pb-light" style="background:#ffee00; width:70%"></div></div>
+    </div>
+    <button id="water-btn" onclick="manualWater()">💧 Manual Water</button>
+  </div>
+
+  <!-- Alert Message -->
+  <div id="alert-msg"></div>
+
+  <!-- Water animation overlay -->
+  <div id="water-anim"></div>
+
+  <!-- Ticker -->
+  <div id="ticker">
+    <div id="ticker-inner">
+      <span>●</span> EcoSphere AI — Next-Gen Smart Plant System &nbsp;&nbsp;
+      <span>|</span> Real-time Air Quality Monitoring &nbsp;&nbsp;
+      <span>|</span> Automatic Soil Moisture Detection &nbsp;&nbsp;
+      <span>|</span> Precision Auto-Watering Technology &nbsp;&nbsp;
+      <span>|</span> LED Pollution Indicator &nbsp;&nbsp;
+      <span>|</span> 24/7 Plant Health Analytics &nbsp;&nbsp;
+      <span>●</span> EcoSphere AI — Next-Gen Smart Plant System &nbsp;&nbsp;
+      <span>|</span> Real-time Air Quality Monitoring &nbsp;&nbsp;
+      <span>|</span> Automatic Soil Moisture Detection &nbsp;&nbsp;
+      <span>|</span> Precision Auto-Watering Technology &nbsp;&nbsp;
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════
+//  ECOSPHERE VR — SMART SYSTEM SIMULATION ENGINE
+// ═══════════════════════════════════════════════
+
+const state = {
+  moisture: 65,
+  leafHealth: 88,
+  growthRate: 62,
+  lightIntake: 74,
+  co2: 420,
+  pm25: 11,
+  voc: 0.12,
+  o2: 20.9,
+  humidity: 55,
+  temp: 23.4,
+  aqi: 42,
+  isWatering: false,
+  wateringTimer: null,
+  alertTimeout: null,
+};
+
+// AQI levels
+const aqiLevels = [
+  { max: 50,  label: 'EXCELLENT', color: '#00ff88', bg: 'rgba(0,100,50,0.4)' },
+  { max: 100, label: 'GOOD',      color: '#88ff00', bg: 'rgba(60,80,0,0.4)' },
+  { max: 150, label: 'MODERATE',  color: '#ffaa00', bg: 'rgba(80,50,0,0.4)' },
+  { max: 200, label: 'UNHEALTHY', color: '#ff6600', bg: 'rgba(80,30,0,0.4)' },
+  { max: 300, label: 'HAZARDOUS', color: '#ff2222', bg: 'rgba(80,0,0,0.4)' },
+];
+
+function getAqiLevel(aqi) {
+  return aqiLevels.find(l => aqi <= l.max) || aqiLevels[4];
+}
+
+function showAlert(msg, color = '#00ff88') {
+  const el = document.getElementById('alert-msg');
+  el.textContent = msg;
+  el.style.borderColor = color;
+  el.style.color = color;
+  el.style.boxShadow = `0 0 20px ${color}40`;
+  el.classList.add('show');
+  clearTimeout(state.alertTimeout);
+  state.alertTimeout = setTimeout(() => el.classList.remove('show'), 5000);
+}
+
+function updateVRText(id, val) {
+  const el = document.querySelector(`#${id}`);
+  if (el) el.setAttribute('text', 'value', val);
+}
+
+function updateLeafColors(leafHealth, isWatering) {
+  const h = leafHealth;
+  let r, g, b;
+  if (isWatering) { r = 0.2; g = 0.8; b = 0.3; }
+  else if (h > 70) { r = 0.2; g = 0.7; b = 0.15; }
+  else if (h > 40) { r = 0.5; g = 0.6; b = 0.1; }
+  else { r = 0.6; g = 0.4; b = 0.05; }
+  const col = `rgb(${Math.round(r*255)},${Math.round(g*255)},${Math.round(b*255)})`;
+  ['leaf1','leaf2','leaf3','leafTop'].forEach(id => {
+    const el = document.querySelector(`#${id}`);
+    if (el) el.setAttribute('material', 'color', col);
+  });
+}
+
+function updateAirParticles(aqiLevel) {
+  const color = aqiLevel.color;
+  document.querySelectorAll('.airp').forEach(el => {
+    el.setAttribute('material', 'color', color);
+    el.setAttribute('material', 'emissive', color);
+  });
+  // Update aq light color
+  const aqLight = document.querySelector('#aqLight');
+  if (aqLight) aqLight.setAttribute('light', 'color', color);
+}
+
+function startWatering(auto = true) {
+  if (state.isWatering) return;
+  state.isWatering = true;
+
+  // HUD
+  document.getElementById('hud-water').textContent = 'ACTIVE';
+  document.getElementById('watering-dot').style.background = '#44aaff';
+  document.getElementById('watering-dot').style.color = '#44aaff';
+  document.getElementById('water-btn').disabled = true;
+
+  // Water animation overlay
+  const wa = document.getElementById('water-anim');
+  wa.classList.add('active');
+  setTimeout(() => wa.classList.remove('active'), 2000);
+
+  // VR: show pipe and drops
+  document.querySelector('#waterPipe').setAttribute('visible', 'true');
+  document.querySelector('#waterDrops').setAttribute('visible', 'true');
+  document.querySelector('#waterNozzle').setAttribute('material', 'emissive', '#0088ff');
+  document.querySelector('#waterNozzle').setAttribute('material', 'emissiveIntensity', '1');
+
+  // Alert
+  showAlert(auto
+    ? '💧 AUTO-WATER: Soil moisture low — activating irrigation system...'
+    : '💧 MANUAL WATER: Irrigation activated by user command.',
+    '#44aaff');
+
+  // VR board
+  updateVRText('mainMsg', '💧 AUTO-WATERING SYSTEM ACTIVE — Moisture critically low! Irrigating now...');
+
+  // Simulate moisture rising over 8 seconds
+  let t = 0;
+  const waterInterval = setInterval(() => {
+    t++;
+    state.moisture = Math.min(95, state.moisture + 4);
+    updateHUD();
+    if (state.moisture >= 80 || t > 8) {
+      clearInterval(waterInterval);
+      stopWatering();
+    }
+  }, 1000);
+}
+
+function stopWatering() {
+  state.isWatering = false;
+  document.getElementById('hud-water').textContent = 'STANDBY';
+  document.getElementById('watering-dot').style.background = '#666';
+  document.getElementById('water-btn').disabled = false;
+  document.querySelector('#waterPipe').setAttribute('visible', 'false');
+  document.querySelector('#waterDrops').setAttribute('visible', 'false');
+  document.querySelector('#waterNozzle').setAttribute('material', 'emissiveIntensity', '0.3');
+  showAlert('✅ Watering complete. Moisture restored to optimal levels.', '#00ff88');
+}
+
+function manualWater() {
+  startWatering(false);
+}
+
+function updateHUD() {
+  const s = state;
+
+  // HUD top bar
+  document.getElementById('hud-aqi').textContent = s.aqi;
+  document.getElementById('hud-moist').textContent = s.moisture + '%';
+  document.getElementById('hud-temp').textContent = s.temp.toFixed(1) + '°C';
+
+  // Moisture dot color
+  const mDot = document.getElementById('moist-dot');
+  if (s.moisture < 30) { mDot.style.background = '#ff4444'; mDot.style.color = '#ff4444'; }
+  else if (s.moisture < 50) { mDot.style.background = '#ffaa00'; mDot.style.color = '#ffaa00'; }
+  else { mDot.style.background = '#44aaff'; mDot.style.color = '#44aaff'; }
+
+  // Plant panel
+  document.getElementById('pm-moist').textContent = s.moisture + '%';
+  document.getElementById('pb-moist').style.width = s.moisture + '%';
+  document.getElementById('pb-moist').style.background = s.moisture < 30 ? '#ff4444' : s.moisture < 50 ? '#ffaa00' : '#44aaff';
+
+  document.getElementById('pm-leaf').textContent = s.leafHealth + '%';
+  document.getElementById('pb-leaf').style.width = s.leafHealth + '%';
+  document.getElementById('pb-leaf').style.background = s.leafHealth > 60 ? '#00ff88' : '#ff6600';
+
+  document.getElementById('pm-grow').textContent = s.growthRate + '%';
+  document.getElementById('pb-grow').style.width = s.growthRate + '%';
+
+  document.getElementById('pm-light').textContent = s.lightIntake + '%';
+  document.getElementById('pb-light').style.width = s.lightIntake + '%';
+
+  // Air panel
+  const co2p = Math.min(100, (s.co2 - 300) / 15);
+  document.getElementById('val-co2').textContent = s.co2;
+  document.getElementById('bar-co2').style.width = co2p + '%';
+  document.getElementById('bar-co2').style.background = s.co2 > 1000 ? '#ff4444' : s.co2 > 700 ? '#ffaa00' : '#ffcc44';
+
+  const pm25p = Math.min(100, s.pm25 / 0.5);
+  document.getElementById('val-pm25').textContent = s.pm25.toFixed(1);
+  document.getElementById('bar-pm25').style.width = pm25p + '%';
+  document.getElementById('bar-pm25').style.background = s.pm25 > 35 ? '#ff4444' : s.pm25 > 12 ? '#ff8800' : '#44ffaa';
+
+  const vocp = Math.min(100, s.voc / 0.005);
+  document.getElementById('val-voc').textContent = s.voc.toFixed(2);
+  document.getElementById('bar-voc').style.width = vocp + '%';
+
+  document.getElementById('val-o2').textContent = s.o2.toFixed(1);
+  document.getElementById('bar-o2').style.width = (s.o2 / 25 * 100) + '%';
+
+  document.getElementById('val-hum').textContent = s.humidity + '%';
+  document.getElementById('bar-hum').style.width = s.humidity + '%';
+
+  const aqiLvl = getAqiLevel(s.aqi);
+  const badge = document.getElementById('aqi-badge');
+  badge.textContent = `AQI ${s.aqi} — ${aqiLvl.label}`;
+  badge.style.color = aqiLvl.color;
+  badge.style.background = aqiLvl.bg;
+  badge.style.border = `1px solid ${aqiLvl.color}`;
+
+  // VR 3D texts
+  updateVRText('mainStatus',
+    `AQI: ${s.aqi} (${aqiLvl.label})  |  MOISTURE: ${s.moisture}%  |  TEMP: ${s.temp.toFixed(1)}°C  |  CO₂: ${s.co2}ppm`);
+
+  const moistStatus = s.moisture < 30 ? '⚠ DRY - WATERING NOW' : s.moisture < 50 ? '⚡ LOW - MONITOR' : '✔ OPTIMAL';
+  updateVRText('sideLeftText',
+    `Moisture: ${s.moisture}%  ${moistStatus}\nLeaf Health: ${s.leafHealth}%\nGrowth: ${s.growthRate}%\nLight: ${s.lightIntake}%\nTemp: ${s.temp.toFixed(1)}°C`);
+
+  updateVRText('sideRightText',
+    `AQI: ${s.aqi} — ${aqiLvl.label}\nCO₂: ${s.co2} ppm\nPM2.5: ${s.pm25.toFixed(1)} µg/m³\nVOC: ${s.voc.toFixed(2)} mg/m³\nO₂: ${s.o2.toFixed(1)}%\nHumidity: ${s.humidity}%`);
+
+  // Update leaf colors
+  updateLeafColors(s.leafHealth, s.isWatering);
+  updateAirParticles(aqiLvl);
+
+  // Spot light color based on plant health
+  const spot = document.querySelector('#spotLight');
+  if (spot) {
+    if (s.isWatering) spot.setAttribute('light', 'color', '#44aaff');
+    else if (s.moisture < 30) spot.setAttribute('light', 'color', '#ff6600');
+    else spot.setAttribute('light', 'color', '#00ff88');
+  }
+}
+
+// ════════════════════════
+//  SIMULATION TICK ENGINE
+// ════════════════════════
+let tickCount = 0;
+
+function simulationTick() {
+  tickCount++;
+  const s = state;
+
+  // Drift moisture down slowly (simulates evaporation)
+  if (!s.isWatering) {
+    s.moisture = Math.max(0, s.moisture - (0.3 + Math.random() * 0.4));
+  }
+
+  // Leaf health follows moisture
+  if (s.moisture < 30) s.leafHealth = Math.max(20, s.leafHealth - 0.5);
+  else if (s.moisture > 60) s.leafHealth = Math.min(100, s.leafHealth + 0.2);
+
+  // Growth rate tracks leaf health
+  s.growthRate = Math.max(5, Math.min(100, s.leafHealth * 0.85 + Math.random() * 5));
+
+  // Light intake fluctuates
+  s.lightIntake = 60 + 20 * Math.sin(tickCount * 0.3) + (Math.random() - 0.5) * 8;
+
+  // Temp fluctuates
+  s.temp = 22 + 3 * Math.sin(tickCount * 0.1) + (Math.random() - 0.5);
+
+  // Air quality simulation — periodic events
+  if (tickCount % 30 === 0) {
+    // Random air quality event
+    const event = Math.floor(Math.random() * 4);
+    if (event === 0) {
+      s.co2 = Math.min(1800, s.co2 + 80 + Math.random() * 120);
+      showAlert('⚠ CO₂ spike detected! EcoSphere activating air purification...', '#ffaa00');
+      updateVRText('mainMsg', '⚠ CO₂ SPIKE DETECTED — Activating air purification mode...');
+    } else if (event === 1) {
+      s.pm25 = Math.min(100, s.pm25 + 15 + Math.random() * 20);
+      showAlert('🚨 PM2.5 elevated! Particulate matter above safe threshold.', '#ff6600');
+      updateVRText('mainMsg', '🚨 PM2.5 ELEVATED — Particulate matter above safe threshold. Filtering...');
+    } else if (event === 2) {
+      s.co2 = Math.max(380, s.co2 - 60);
+      s.pm25 = Math.max(5, s.pm25 - 10);
+      showAlert('✅ Air quality improving. EcoSphere purification working optimally.', '#00ff88');
+      updateVRText('mainMsg', '✅ AIR QUALITY IMPROVING — Purification system performing optimally.');
+    } else {
+      s.voc = +(Math.random() * 0.4).toFixed(2);
+      if (s.voc > 0.25) {
+        showAlert('⚠ VOC levels elevated — improving ventilation recommended.', '#ff8800');
+        updateVRText('mainMsg', '⚠ VOC ALERT — Elevated volatile organic compounds detected. Ventilate.');
+      }
+    }
+  }
+
+  // Drift CO2 back toward normal
+  if (s.co2 > 500) s.co2 = Math.max(400, s.co2 - 5);
+  if (s.pm25 > 15) s.pm25 = Math.max(8, s.pm25 - 1);
+
+  // Calculate AQI from metrics
+  const aqiFromPM = Math.round(s.pm25 * 2.5);
+  const aqiFromCO2 = s.co2 > 1000 ? 80 : s.co2 > 700 ? 40 : 10;
+  s.aqi = Math.min(300, aqiFromPM + aqiFromCO2 + Math.round(s.voc * 80));
+  s.humidity = 45 + 20 * Math.sin(tickCount * 0.07) + (Math.random() - 0.5) * 5;
+  s.o2 = 20.9 - (s.co2 - 400) * 0.001;
+
+  // Auto-water trigger
+  if (s.moisture < 30 && !s.isWatering) {
+    startWatering(true);
+  }
+
+  // Normal message when no alert
+  if (tickCount % 10 === 5 && !document.getElementById('alert-msg').classList.contains('show')) {
+    const aqiLvl = getAqiLevel(s.aqi);
+    updateVRText('mainMsg', `SYSTEM NOMINAL — Air: ${aqiLvl.label} (${s.aqi}) | Plant: ${s.moisture < 50 ? 'NEEDS WATER' : 'HEALTHY'} | Monitoring active.`);
+  }
+
+  updateHUD();
+}
+
+// ════════════════
+//  STARTUP SEQUENCE
+// ════════════════
+document.addEventListener('DOMContentLoaded', () => {
+  const bootMsgs = [
+    '> Booting EcoSphere AI v3.0...',
+    '> Connecting to sensor array...',
+    '> Air quality sensors: ONLINE',
+    '> Soil moisture probe: ONLINE',
+    '> Auto-irrigation system: STANDBY',
+    '> LED pollution indicator: ACTIVE',
+    '> All systems nominal. Welcome to EcoSphere.',
+  ];
+  let i = 0;
+  const boot = setInterval(() => {
+    if (i < bootMsgs.length) {
+      showAlert(bootMsgs[i], i === bootMsgs.length - 1 ? '#00ff88' : '#44aaff');
+      updateVRText('mainMsg', bootMsgs[i]);
+      i++;
+    } else {
+      clearInterval(boot);
+      setInterval(simulationTick, 2000);
+      simulationTick();
+    }
+  }, 800);
+});
+</script>
+
+<!-- ═══════════════════════════════════════════
+     TANGLISH VOICEOVER PANEL + ENGINE
+═══════════════════════════════════════════ -->
+<style>
+  #vo-panel {
+    position: fixed;
+    bottom: 44px; left: 50%;
+    transform: translateX(-50%);
+    width: 560px;
+    background: rgba(0,0,0,0.88);
+    border: 1px solid rgba(0,255,136,0.35);
+    border-radius: 14px;
+    padding: 0;
+    z-index: 2000;
+    overflow: hidden;
+    box-shadow: 0 0 40px rgba(0,255,136,0.12);
+    font-family: 'Courier New', monospace;
+    display: none;
+  }
+  #vo-panel.visible { display: block; }
+
+  #vo-header {
+    background: rgba(0,255,136,0.08);
+    border-bottom: 1px solid rgba(0,255,136,0.2);
+    padding: 10px 18px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  #vo-header .vo-title {
+    font-size: 10px; letter-spacing: 3px;
+    color: #00ff88; text-transform: uppercase; flex: 1;
+  }
+  #vo-header .vo-lang {
+    font-size: 9px; letter-spacing: 2px;
+    color: rgba(255,255,255,0.3);
+    text-transform: uppercase;
+  }
+  .vo-live-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #ff4444;
+    animation: vo-pulse 1s infinite;
+  }
+  @keyframes vo-pulse {
+    0%,100%{opacity:1;box-shadow:0 0 5px #ff4444;}
+    50%{opacity:0.3;box-shadow:none;}
+  }
+
+  #vo-subtitle {
+    padding: 16px 20px 10px;
+    font-size: 15px;
+    color: #ffffff;
+    line-height: 1.6;
+    min-height: 52px;
+    letter-spacing: 0.03em;
+  }
+  #vo-subtitle .vo-tamil { color: #00ff88; font-size: 14px; }
+  #vo-subtitle .vo-eng   { color: rgba(255,255,255,0.45); font-size: 11px; display: block; margin-top: 2px; letter-spacing: 1px; }
+
+  #vo-progress-bar {
+    height: 2px;
+    background: rgba(255,255,255,0.06);
+    margin: 0 20px 14px;
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  #vo-progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #00ff88, #00aaff);
+    width: 0%;
+    transition: width 0.3s linear;
+  }
+
+  #vo-controls {
+    padding: 0 16px 14px;
+    display: flex; gap: 8px; align-items: center;
+  }
+  .vo-btn {
+    padding: 7px 18px;
+    background: rgba(0,255,136,0.08);
+    border: 1px solid rgba(0,255,136,0.25);
+    border-radius: 4px;
+    color: #00ff88;
+    font-size: 10px; font-weight: 700;
+    letter-spacing: 2px; text-transform: uppercase;
+    cursor: pointer; transition: all .2s;
+    font-family: 'Courier New', monospace;
+  }
+  .vo-btn:hover { background: rgba(0,255,136,0.18); border-color: #00ff88; }
+  .vo-btn.active { background: rgba(0,255,136,0.22); border-color: #00ff88; color: #fff; }
+  .vo-line-counter {
+    font-size: 9px; color: rgba(255,255,255,0.25);
+    letter-spacing: 2px; margin-left: auto;
+  }
+
+  #vo-open-btn {
+    position: fixed;
+    bottom: 20px; left: 50%;
+    transform: translateX(-50%);
+    z-index: 2001;
+    padding: 10px 28px;
+    background: rgba(0,0,0,0.85);
+    border: 1px solid rgba(0,255,136,0.4);
+    border-radius: 30px;
+    color: #00ff88;
+    font-size: 11px; font-weight: 700;
+    letter-spacing: 3px; text-transform: uppercase;
+    cursor: pointer;
+    font-family: 'Courier New', monospace;
+    transition: all .2s;
+    backdrop-filter: blur(8px);
+  }
+  #vo-open-btn:hover { background: rgba(0,255,136,0.12); box-shadow: 0 0 20px rgba(0,255,136,0.2); }
+</style>
+
+<!-- Open button -->
+<button id="vo-open-btn" onclick="openVO()">🎙 TANGLISH VOICEOVER</button>
+
+<!-- Voiceover Panel -->
+<div id="vo-panel">
+  <div id="vo-header">
+    <div class="vo-live-dot" id="voDot"></div>
+    <div class="vo-title">🎙 Tanglish Advertisement Voiceover</div>
+    <div class="vo-lang">Tamil + English</div>
+  </div>
+  <div id="vo-subtitle">
+    <span id="voLine">Play பண்ணுங்க...</span>
+    <span class="vo-eng" id="voEng">Press PLAY to start the voiceover</span>
+  </div>
+  <div id="vo-progress-bar"><div id="vo-progress-fill"></div></div>
+  <div id="vo-controls">
+    <button class="vo-btn" id="voPlayBtn" onclick="voPlay()">▶ PLAY</button>
+    <button class="vo-btn" onclick="voPause()">⏸ PAUSE</button>
+    <button class="vo-btn" onclick="voStop()">⏹ STOP</button>
+    <button class="vo-btn" onclick="voReplay()">↺ REPLAY</button>
+    <button class="vo-btn" onclick="closeVO()" style="border-color:rgba(255,68,68,0.3);color:#ff6666;">✕</button>
+    <span class="vo-line-counter" id="voCounter">0 / 0</span>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════
+//  TANGLISH VOICEOVER — Web Speech API Engine
+//  Format: { tanglish, english, pauseAfter (ms) }
+// ═══════════════════════════════════════════════════
+
+const voiceLines = [
+  {
+    tanglish: "Vanakkam da machan! EcoSphere-ku welcome pannurom!",
+    english:  "Hello friend! Welcome to EcoSphere!",
+    pauseAfter: 800
+  },
+  {
+    tanglish: "Ungal plant-ku enna aagudhu nu kavalaiya? Tension-e vendam!",
+    english:  "Worried about your plant? No tension at all!",
+    pauseAfter: 700
+  },
+  {
+    tanglish: "EcoSphere — world's first AI-powered smart pot. Romba semma da!",
+    english:  "EcoSphere — the world's first AI smart pot. Super amazing!",
+    pauseAfter: 900
+  },
+  {
+    tanglish: "Soil dry aagudha? Automatic-a tanner pottudum! Manual-a seiya vendame!",
+    english:  "Soil getting dry? It waters automatically! No manual effort needed!",
+    pauseAfter: 800
+  },
+  {
+    tanglish: "Micro pump sensor vachu moisture detect panni, exact amount tanner release pannudum!",
+    english:  "Micro pump with sensor detects moisture and releases the exact amount of water!",
+    pauseAfter: 900
+  },
+  {
+    tanglish: "Idhu mathiri smart-a enna seyinumnu ungalukku theriyuma? AI theriyum!",
+    english:  "You know what's smart enough to do this? Artificial Intelligence!",
+    pauseAfter: 700
+  },
+  {
+    tanglish: "Air quality? Athaiyum EcoSphere check pannudum! CO2, PM2.5, VOC — ellame real-time!",
+    english:  "Air quality? EcoSphere checks that too! CO2, PM2.5, VOC — all real-time!",
+    pauseAfter: 900
+  },
+  {
+    tanglish: "Kaaththu ketta-a irundha? LED red-a kaadudum! Clean-a irundha? Green light!",
+    english:  "Air quality is bad? LED turns red! Clean air? Green light!",
+    pauseAfter: 800
+  },
+  {
+    tanglish: "24 RGBW LED-nga, antha oru light paathalame therinjudum — safe-a illa danger-a nu!",
+    english:  "24 RGBW LEDs — just one glance tells you if it's safe or dangerous!",
+    pauseAfter: 900
+  },
+  {
+    tanglish: "On-device AI chip irukku — cloud vendam, internet vendam! Locally process pannudum!",
+    english:  "On-device AI chip included — no cloud, no internet needed! Processes locally!",
+    pauseAfter: 800
+  },
+  {
+    tanglish: "Ungal plant-oda pattern-e kattukum — naal naal-um adaptaagum! Semma intelligent!",
+    english:  "It learns your plant's pattern — adapts day by day! Super intelligent!",
+    pauseAfter: 900
+  },
+  {
+    tanglish: "Wi-Fi 6 connectivity! Mobile app-la anywhere-la irundhu check pannalam!",
+    english:  "Wi-Fi 6 connectivity! Check from anywhere using the mobile app!",
+    pauseAfter: 700
+  },
+  {
+    tanglish: "Battery? 30 naal! USB-C fast charge! Charge panna marandha kuuda bayam illa!",
+    english:  "Battery? 30 days! USB-C fast charge! No fear even if you forget to charge!",
+    pauseAfter: 900
+  },
+  {
+    tanglish: "Temperature, humidity, light intake — ellame monitor pannudum. 360 degrees coverage!",
+    english:  "Temperature, humidity, light intake — monitors everything. 360-degree coverage!",
+    pauseAfter: 800
+  },
+  {
+    tanglish: "99 percent plant survival rate! Ungal plant saagave saagaathu — guarantee!",
+    english:  "99 percent plant survival rate! Your plant will never die — guaranteed!",
+    pauseAfter: 900
+  },
+  {
+    tanglish: "Quest 3 VR-la parunga — ithu real-a feel aagum! Ippave experience pannunga!",
+    english:  "See it in Quest 3 VR — it feels completely real! Experience it right now!",
+    pauseAfter: 800
+  },
+  {
+    tanglish: "Hackathon 2025 — Smart Living Track! Namma product-e best da!",
+    english:  "Hackathon 2025 — Smart Living Track! Our product is the best!",
+    pauseAfter: 700
+  },
+  {
+    tanglish: "EcoSphere — Smart Air. Smart Water. Smart Living! Oru pot, infinite possibilities!",
+    english:  "EcoSphere — Smart Air. Smart Water. Smart Living! One pot, infinite possibilities!",
+    pauseAfter: 1000
+  },
+  {
+    tanglish: "Innikku ne purchase pannitu, ungal illathula oru AI friend vaanga!",
+    english:  "Buy it today, bring home an AI friend for your house!",
+    pauseAfter: 800
+  },
+  {
+    tanglish: "EcoSphere — Ungal plant-oda best friend. Nandri machan, vanakkam!",
+    english:  "EcoSphere — Your plant's best friend. Thank you friend, goodbye!",
+    pauseAfter: 0
+  }
+];
+
+// ── Speech Engine State ──
+let voIdx       = 0;
+let voUtterance = null;
+let voRunning   = false;
+let voPaused    = false;
+let voProgressTimer = null;
+
+function openVO()  {
+  document.getElementById('vo-panel').classList.add('visible');
+  document.getElementById('vo-open-btn').style.display = 'none';
+}
+function closeVO() {
+  voStop();
+  document.getElementById('vo-panel').classList.remove('visible');
+  document.getElementById('vo-open-btn').style.display = 'block';
+}
+
+function updateSubtitle(line, idx) {
+  document.getElementById('voLine').textContent = line.tanglish;
+  document.getElementById('voEng').textContent  = line.english;
+  document.getElementById('voCounter').textContent = `${idx + 1} / ${voiceLines.length}`;
+  const pct = ((idx + 1) / voiceLines.length) * 100;
+  document.getElementById('vo-progress-fill').style.width = pct + '%';
+}
+
+function setDotActive(on) {
+  const d = document.getElementById('voDot');
+  d.style.background = on ? '#ff4444' : '#444';
+  d.style.animation  = on ? 'vo-pulse 1s infinite' : 'none';
+}
+
+function voSpeak(idx) {
+  if (idx >= voiceLines.length) {
+    // Done
+    voRunning = false;
+    setDotActive(false);
+    document.getElementById('voPlayBtn').classList.remove('active');
+    document.getElementById('voLine').textContent = '✅ Advertisement complete! Nandri!';
+    document.getElementById('voEng').textContent  = 'Thank you! EcoSphere — Smart Living!';
+    return;
+  }
+
+  const line = voiceLines[idx];
+  updateSubtitle(line, idx);
+
+  const synth = window.speechSynthesis;
+  synth.cancel();
+
+  voUtterance = new SpeechSynthesisUtterance(line.tanglish);
+
+  // Pick best available voice — prefer Indian English
+  const voices = synth.getVoices();
+  const preferred = voices.find(v =>
+    v.lang.startsWith('en-IN') || v.lang.startsWith('ta') ||
+    v.name.toLowerCase().includes('india') || v.name.toLowerCase().includes('ravi') ||
+    v.name.toLowerCase().includes('veena')
+  ) || voices.find(v => v.lang.startsWith('en')) || voices[0];
+
+  if (preferred) voUtterance.voice = preferred;
+  voUtterance.lang  = 'en-IN';
+  voUtterance.rate  = 0.88;   // slightly slow for drama
+  voUtterance.pitch = 1.05;
+  voUtterance.volume= 1.0;
+
+  voUtterance.onend = () => {
+    if (!voRunning) return;
+    setTimeout(() => {
+      if (voRunning && !voPaused) voSpeak(idx + 1);
+    }, line.pauseAfter);
+  };
+
+  voUtterance.onerror = () => {
+    if (voRunning) setTimeout(() => voSpeak(idx + 1), 400);
+  };
+
+  synth.speak(voUtterance);
+  voIdx = idx;
+}
+
+function voPlay() {
+  if (!('speechSynthesis' in window)) {
+    alert('Sorry, your browser does not support Text-to-Speech. Please use Chrome or Edge.');
+    return;
+  }
+  if (voPaused) {
+    voPaused = false;
+    voRunning = true;
+    window.speechSynthesis.resume();
+    setDotActive(true);
+    document.getElementById('voPlayBtn').classList.add('active');
+    return;
+  }
+  if (voRunning) return;
+  voRunning = true;
+  voPaused  = false;
+  setDotActive(true);
+  document.getElementById('voPlayBtn').classList.add('active');
+
+  // Load voices first (Chrome lazy-loads them)
+  const trySpeak = () => {
+    const voices = window.speechSynthesis.getVoices();
+    if (voices.length === 0) {
+      setTimeout(trySpeak, 200);
+    } else {
+      voSpeak(voIdx);
+    }
+  };
+  trySpeak();
+}
+
+function voPause() {
+  if (!voRunning) return;
+  voPaused = true;
+  window.speechSynthesis.pause();
+  setDotActive(false);
+  document.getElementById('voPlayBtn').classList.remove('active');
+}
+
+function voStop() {
+  voRunning = false;
+  voPaused  = false;
+  window.speechSynthesis.cancel();
+  setDotActive(false);
+  document.getElementById('voPlayBtn').classList.remove('active');
+  document.getElementById('voLine').textContent = 'Play பண்ணுங்க...';
+  document.getElementById('voEng').textContent  = 'Press PLAY to start the voiceover';
+  document.getElementById('vo-progress-fill').style.width = '0%';
+  document.getElementById('voCounter').textContent = `0 / ${voiceLines.length}`;
+  voIdx = 0;
+}
+
+function voReplay() {
+  voStop();
+  setTimeout(() => voPlay(), 300);
+}
+
+// Voices load asynchronously in Chrome
+if ('speechSynthesis' in window) {
+  window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+}
+</script>
+</body>
+</html>
